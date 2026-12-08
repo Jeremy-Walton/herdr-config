@@ -35,26 +35,35 @@ if [ -z "$env_style" ]; then
 fi
 
 if [ "$env_style" = dotenv ]; then
-  # Each file is the main checkout's copy, refreshed on every run, then the worktree's own lines from
-  # the marker down, which are kept. dotenv-rails loads .env.<env>.local first, never overwrites, and
-  # skips .env.local under test, so the database names go in the per-environment files, where they win.
+  # Each file is rebuilt on every run: the main checkout's copy, the marker, wt's lines, then any lines
+  # the worktree added below the marker that don't set a key wt sets. dotenv-rails loads .env.<env>.local
+  # first, never overwrites, and skips .env.local under test, so wt's lines go in the per-environment
+  # files, where they win.
   marker='# wt: this worktree (lines below are kept when wt setup refreshes the rest from the main checkout)'
-  sync_env() { # <file> <lines for a new worktree block>
-    local tail
-    tail=$(sed -n "\|^$marker\$|,\$p" "$1" 2>/dev/null || true)
-    [ -n "$tail" ] || [ -z "$2" ] || tail=$(printf '%s\n%s' "$marker" "$2")
-    [ -f "$WT_MAIN/$1" ] || [ -n "$tail" ] || return 0
+  sync_env() { # <file> <wt's KEY=value lines>
+    local kept keys
+    keys=$(printf '%s\n' "$2" | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' | paste -sd '|' -)
+    kept=$(sed -n "\|^$marker\$|,\$p" "$1" 2>/dev/null | sed 1d | grep -vE "^(${keys:-\$^})=" || true)
+    [ -f "$WT_MAIN/$1" ] || [ -n "$2$kept" ] || return 0
     {
       [ ! -f "$WT_MAIN/$1" ] || { cat "$WT_MAIN/$1"; echo; }
-      [ -z "$tail" ] || printf '%s\n' "$tail"
+      [ -z "$2$kept" ] || echo "$marker"
+      [ -z "$2" ] || printf '%s\n' "$2"
+      [ -z "$kept" ] || printf '%s\n' "$kept"
     } >"$1.wt-tmp"
     mv "$1.wt-tmp" "$1"
   }
+  dev_lines="DATABASE_NAME=${DB_PREFIX}_${slug}"
+  [ -z "${WT_APP:-}" ] || dev_lines+=$'\n'"ADDITIONAL_HOST=.${WT_APP}.localhost"
+  # An app that builds its links from one setting names it in WT_URL_VAR, to get the worktree's URL
+  if [ -n "${WT_URL_VAR:-}" ] && [ -n "${WT_APP:-}" ] && url=$(portless get "$WT_APP" 2>/dev/null); then
+    dev_lines+=$'\n'"${WT_URL_VAR}=${url}"
+  fi
+  [ -z "${WT_AUTO_LOGIN_EMAIL:-}" ] || dev_lines+=$'\n'"WT_AUTO_LOGIN_EMAIL=${WT_AUTO_LOGIN_EMAIL}"
+  [ -z "${WT_AUTO_LOGIN_MODEL:-}" ] || dev_lines+=$'\n'"WT_AUTO_LOGIN_MODEL=${WT_AUTO_LOGIN_MODEL}"
   sync_env .env ''
   sync_env .env.local ''
-  sync_env .env.development.local "DATABASE_NAME=${DB_PREFIX}_${slug}${WT_APP:+
-ADDITIONAL_HOST=.${WT_APP}.localhost}${WT_AUTO_LOGIN_EMAIL:+
-WT_AUTO_LOGIN_EMAIL=${WT_AUTO_LOGIN_EMAIL}}"
+  sync_env .env.development.local "$dev_lines"
   sync_env .env.test.local "DATABASE_TEST_NAME=${DB_PREFIX}_test_${slug}"
 elif [ ! -f .env_overrides.rb ]; then
   cat >.env_overrides.rb <<RUBY
@@ -65,12 +74,13 @@ RUBY
   # Rails' default ".localhost" allows one subdomain level; portless serves <branch>.<app>.localhost
   [ -z "${WT_APP:-}" ] || echo "ENV['ADDITIONAL_HOST'] ||= '.${WT_APP}.localhost'" >>.env_overrides.rb
   [ -z "${WT_AUTO_LOGIN_EMAIL:-}" ] || echo "ENV['WT_AUTO_LOGIN_EMAIL'] ||= '${WT_AUTO_LOGIN_EMAIL}'" >>.env_overrides.rb
+  [ -z "${WT_AUTO_LOGIN_MODEL:-}" ] || echo "ENV['WT_AUTO_LOGIN_MODEL'] ||= '${WT_AUTO_LOGIN_MODEL}'" >>.env_overrides.rb
   # Loaded last, so a ||= in the main file can't replace the names above; a plain = there would
   [ ! -f "$WT_MAIN/.env_overrides.rb" ] || echo "load '$WT_MAIN/.env_overrides.rb'" >>.env_overrides.rb
 fi
 
 # The exclude file is shared by every worktree, so the initializer can never be committed
-if [ -n "${WT_AUTO_LOGIN_EMAIL:-}" ]; then
+if [ -n "${WT_AUTO_LOGIN_EMAIL:-}" ] && [ -n "${WT_AUTO_LOGIN_MODEL:-}" ]; then
   initializer=config/initializers/worktree_auto_login.rb
   exclude=$(git rev-parse --path-format=absolute --git-common-dir)/info/exclude
   grep -qxF "/$initializer" "$exclude" 2>/dev/null || echo "/$initializer" >>"$exclude"
