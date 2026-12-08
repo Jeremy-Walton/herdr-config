@@ -9,6 +9,7 @@ Based on Gavin O'Melia's [herdr-config](https://github.com/gavinomelia/herdr-con
 - `herdr-app/settings.json` and `herdr-app/sounds/silent.mp3`: my Herdr settings. The blocked-agent sound is silenced because a hook already plays one.
 - `herdr-app/wt/`: the scripts that make [wt](https://github.com/gavinomelia/wt) open each worktree as a Herdr space, plus the Herdr-only commands `wt key`, `wt scratch`, `wt layout`, and `wt review`.
 - `herdr-app/keys.wt.json`: the Herdr key bindings for wt, to merge into `~/.config/herdr-app/keys.json`.
+- `wt/`: my wt scripts for Rails apps on PostgreSQL, the Linear branch lookup, and a template for an app's wt settings.
 
 ## Worktrees with wt
 
@@ -32,36 +33,47 @@ For a Linear issue the agent starts by reading the issue, and for a PR, by readi
 
 The keys run `wt` in the focused terminal's folder, so they act on the project that terminal is in.
 
-How an app gets its own databases and URL per branch is project setup, not Herdr. `wt/rails-postgres/` holds my copy of wt's [rails-postgres](https://github.com/gavinomelia/wt/tree/main/examples/rails-postgres) example, with per-project settings in `~/.config/wt/projects/<repo>.env`. It differs from the example in these ways:
+## Per-app setup
 
-- For an app on dotenv, `wt setup` copies the main checkout's `.env`, `.env.local`, `.env.development.local`, and `.env.test.local` into the worktree on every run, then adds the worktree's database names. Lines a worktree adds below its `# wt: this worktree` marker are kept. Apps that load a `.env_overrides.rb` still get one. Set `WT_ENV_STYLE=dotenv` or `overrides` in the project settings to choose.
-- `clone_files` ignores the exit code macOS `cp -n` returns when it skips an existing file.
-- There's no shared `serve` script. Each app serves itself behind portless with its own `bin/portless`, so a project sets `WT_SERVE='exec bin/portless'`.
-- The auto-login initializer signs in the Devise model named in `WT_AUTO_LOGIN_MODEL`, so it names no app's model.
+How an app gets its own databases and URL per branch is project setup, not Herdr. `wt/rails-postgres/` holds my copy of wt's [rails-postgres](https://github.com/gavinomelia/wt/tree/main/examples/rails-postgres) scripts, and each app's settings live in `~/.config/wt/projects/<main checkout folder>.env`. The scripts name no app; everything about one app lives in its settings file.
 
-Everything about one app lives in its `~/.config/wt/projects/<repo>.env`, not in these scripts.
+For each worktree, `wt setup`:
+
+- clones the main checkout's dev database, or its `wt snapshot`, into `<prefix>_<branch>`, and creates `<prefix>_test_<branch>` and the parallel test databases;
+- for an app on dotenv, copies the main checkout's `.env`, `.env.local`, `.env.development.local`, and `.env.test.local` on every run, then sets `DATABASE_NAME`, `DATABASE_TEST_NAME`, and `ADDITIONAL_HOST` below a `# wt: this worktree` marker. Lines a worktree adds below the marker are kept. An app that loads a `.env_overrides.rb` gets one instead; `WT_ENV_STYLE=dotenv` or `overrides` picks one;
+- links the credentials keys, copies `node_modules` and built assets, and runs `bundle install`, `yarn install`, and the migrations;
+- with `WT_AUTO_LOGIN_EMAIL` and `WT_AUTO_LOGIN_MODEL` set, adds an untracked initializer that signs the browser in as that Devise record.
+
+`wt serve` runs the app's own `bin/portless`. There's no shared serve script or Procfile.
+
+An app needs:
+
+- `config/database.yml` reading `DATABASE_NAME` and `DATABASE_TEST_NAME`, and `config.hosts` allowing `ADDITIONAL_HOST`. Rails' default `.localhost` host allows one subdomain level, and `<branch>.<app>.localhost` is two;
+- a `bin/portless` that starts the portless proxy and runs its dev processes under `portless run --name <WT_APP>`, setting any URL the app builds links from.
+
+These scripts differ from wt's example: they copy dotenv files, take the auto-login model from `WT_AUTO_LOGIN_MODEL`, leave serving to the app, and `clone_files` ignores the exit code macOS `cp -n` returns when it skips an existing file.
 
 ## Install
 
 ```sh
 git clone https://github.com/Jeremy-Walton/herdr-config ~/Workspace/herdr-config
 cp -R ~/Workspace/herdr-config/herdr-app/layouts ~/Workspace/herdr-config/herdr-app/mods ~/Workspace/herdr-config/herdr-app/themes ~/Workspace/herdr-config/herdr-app/sounds ~/Workspace/herdr-config/herdr-app/wt ~/Workspace/herdr-config/herdr-app/settings.json ~/.config/herdr-app/
-mkdir -p ~/.config/wt && cp -R ~/Workspace/herdr-config/wt/rails-postgres ~/.config/wt/
+mkdir -p ~/.config/wt/projects && cp -R ~/Workspace/herdr-config/wt/rails-postgres ~/Workspace/herdr-config/wt/linear ~/.config/wt/
 herdr-app do layout.switch --name islands
 herdr-app do app.theme --name cobalt2
 ```
 
-These are copies, so after changing the layout or the scripts in `~/.config/herdr-app` or `~/.config/wt/rails-postgres`, copy them back here before committing.
+These are copies, so after changing the layout or the scripts in `~/.config/herdr-app` or `~/.config/wt`, copy them back here before committing.
 
-For the worktree keys, install wt, and merge `herdr-app/keys.wt.json` into `~/.config/herdr-app/keys.json`:
+Install wt and portless, and merge `herdr-app/keys.wt.json` into `~/.config/herdr-app/keys.json`:
 
 ```sh
-npm install -g @gavinomelia/wt
+npm install -g @gavinomelia/wt portless
 ```
 
-With nodenv, a global package exists only for the Node version that installed it. Install wt again after you change your global Node version, and in any project that pins another one.
+With nodenv, a global package exists only for the Node version that installed it. Install them again after you change your global Node version, and in any project that pins another one.
 
-Then point wt at the Herdr scripts in `~/.config/wt/config`. `WT_MAIN` stays unset, so the keys act on the focused terminal's project:
+Point wt at the Herdr scripts in `~/.config/wt/config`. `WT_MAIN` stays unset, so the keys act on the focused terminal's project:
 
 ```sh
 H="$HOME/.config/herdr-app/wt"
@@ -71,6 +83,8 @@ WT_COMMANDS="$HOME/.config/wt/commands:$H"
 WT_AGENT=claude
 ```
 
-Last, run `wt init` in each project's main checkout to set up its databases and server. It sees `WT_ON_OPEN` already set and leaves the Herdr part alone.
+For each app, copy `wt/projects/rails-postgres.env.example` to `~/.config/wt/projects/<main checkout folder>.env` and fill it in. Don't run `wt init` for these apps: it writes a serve script and Procfile these scripts no longer use. Then, with the main checkout's server stopped, run `wt snapshot` once in the main checkout, so new worktrees can clone the database while it runs.
+
+`wt new ABC-1234` asks Linear for the issue's branch through `wt/linear/ticket-branch`, which runs a headless Claude Code with your Linear connector and needs `jq`.
 
 To upgrade wt, run `npm update -g @gavinomelia/wt`. Upgrades never touch your Herdr scripts or `~/.config/wt`.
