@@ -32,18 +32,22 @@ For a Linear issue the agent starts by reading the issue, and for a PR, by readi
 
 The keys run `wt` in the focused terminal's folder, so they act on the project that terminal is in.
 
-How an app gets its own databases and URL per branch is project setup, not Herdr. That's the [rails-postgres](https://github.com/gavinomelia/wt/tree/main/examples/rails-postgres) example in the wt repo, with per-project settings in `~/.config/wt/projects/<repo>.env`.
+How an app gets its own databases and URL per branch is project setup, not Herdr. `wt/rails-postgres/` holds my copy of wt's [rails-postgres](https://github.com/gavinomelia/wt/tree/main/examples/rails-postgres) example, with per-project settings in `~/.config/wt/projects/<repo>.env`. It differs from the example in two ways:
+
+- For an app on dotenv, `wt setup` copies the main checkout's `.env`, `.env.local`, `.env.development.local`, and `.env.test.local` into the worktree on every run, then adds the worktree's database names. Lines a worktree adds below its `# wt: this worktree` marker are kept. Apps that load a `.env_overrides.rb` still get one. Set `WT_ENV_STYLE=dotenv` or `overrides` in the project settings to choose.
+- `clone_files` ignores the exit code macOS `cp -n` returns when it skips an existing file.
 
 ## Install
 
 ```sh
 git clone https://github.com/Jeremy-Walton/herdr-config ~/Workspace/herdr-config
 cp -R ~/Workspace/herdr-config/herdr-app/layouts ~/Workspace/herdr-config/herdr-app/mods ~/Workspace/herdr-config/herdr-app/themes ~/Workspace/herdr-config/herdr-app/sounds ~/Workspace/herdr-config/herdr-app/wt ~/Workspace/herdr-config/herdr-app/settings.json ~/.config/herdr-app/
+mkdir -p ~/.config/wt && cp -R ~/Workspace/herdr-config/wt/rails-postgres ~/.config/wt/
 herdr-app do layout.switch --name islands
 herdr-app do app.theme --name cobalt2
 ```
 
-These are copies, so after changing the layout or the scripts in `~/.config/herdr-app`, copy them back here before committing.
+These are copies, so after changing the layout or the scripts in `~/.config/herdr-app` or `~/.config/wt/rails-postgres`, copy them back here before committing.
 
 For the worktree keys, install wt, and merge `herdr-app/keys.wt.json` into `~/.config/herdr-app/keys.json`:
 
