@@ -7,11 +7,12 @@ Based on Gavin O'Melia's [herdr-config](https://github.com/gavinomelia/herdr-con
 - `herdr-app/layouts/islands.json` and `herdr-app/mods/islands-*`: my Herdr layout. Its status bar links to the portless servers running in the shown space and to the open PR for its branch.
 - `herdr-app/themes/cobalt2.json`: the dark theme I use with it.
 - `herdr-app/settings.json` and `herdr-app/sounds/silent.mp3`: my Herdr settings. The blocked-agent sound is silenced because a hook already plays one.
-- `herdr-app/keys.wt.json`: the Herdr key bindings for [wt](https://github.com/gavinomelia/wt), to merge into `~/.config/herdr-app/keys.json`.
+- `herdr-app/wt/`: the scripts that make [wt](https://github.com/gavinomelia/wt) open each worktree as a Herdr space, plus the Herdr-only commands `wt key`, `wt scratch`, `wt layout`, and `wt review`.
+- `herdr-app/keys.wt.json`: the Herdr key bindings for wt, to merge into `~/.config/herdr-app/keys.json`.
 
 ## Worktrees with wt
 
-[wt](https://github.com/gavinomelia/wt) gives every branch its own git worktree. It's its own tool and knows nothing about Herdr: its [herdr-app](https://github.com/gavinomelia/wt/tree/main/examples/herdr-app) scripts connect the two, and add the Herdr-only commands `wt key`, `wt scratch`, `wt layout`, and `wt review`.
+[wt](https://github.com/gavinomelia/wt) gives every branch its own git worktree. It's its own tool and knows nothing about Herdr. The scripts in `herdr-app/wt/` connect the two. They started as wt's [herdr-app example](https://github.com/gavinomelia/wt/tree/main/examples/herdr-app), and they live here because they belong to Herdr, not to wt.
 
 `wt new` (cmd+shift+t) asks for a branch, a Linear issue (`ABC-1234`), or a PR (`pr:1234`). It then opens a space with:
 
@@ -37,20 +38,31 @@ How an app gets its own databases and URL per branch is project setup, not Herdr
 
 ```sh
 git clone https://github.com/Jeremy-Walton/herdr-config ~/Workspace/herdr-config
-cp -R ~/Workspace/herdr-config/herdr-app/layouts ~/Workspace/herdr-config/herdr-app/mods ~/Workspace/herdr-config/herdr-app/themes ~/Workspace/herdr-config/herdr-app/sounds ~/Workspace/herdr-config/herdr-app/settings.json ~/.config/herdr-app/
+cp -R ~/Workspace/herdr-config/herdr-app/layouts ~/Workspace/herdr-config/herdr-app/mods ~/Workspace/herdr-config/herdr-app/themes ~/Workspace/herdr-config/herdr-app/sounds ~/Workspace/herdr-config/herdr-app/wt ~/Workspace/herdr-config/herdr-app/settings.json ~/.config/herdr-app/
 herdr-app do layout.switch --name islands
 herdr-app do app.theme --name cobalt2
 ```
 
-These are copies, so after changing the layout in Herdr, copy it back here before committing.
+These are copies, so after changing the layout or the scripts in `~/.config/herdr-app`, copy them back here before committing.
 
-For the worktree keys, install wt from source and link it where Herdr's terminals find it. A source install keeps `wt` off nodenv's per-version shims:
+For the worktree keys, install wt, and merge `herdr-app/keys.wt.json` into `~/.config/herdr-app/keys.json`:
 
 ```sh
-git clone https://github.com/gavinomelia/wt ~/src/wt
-ln -s ~/src/wt/bin/wt ~/.local/bin/wt
+npm install -g @gavinomelia/wt
 ```
 
-Then run `wt init` in each project's main checkout. Pick `herdr-app` when it asks where worktrees open. It copies the scripts to `~/.config/wt/herdr-app/` and writes `~/.config/wt/config`. Delete the `WT_MAIN` line it adds there, so the keys act on the focused terminal's project. Then merge `herdr-app/keys.wt.json` into `~/.config/herdr-app/keys.json`.
+With nodenv, a global package exists only for the Node version that installed it. Install wt again after you change your global Node version, and in any project that pins another one.
 
-To upgrade wt, run `git -C ~/src/wt pull`.
+Then point wt at the Herdr scripts in `~/.config/wt/config`. `WT_MAIN` stays unset, so the keys act on the focused terminal's project:
+
+```sh
+H="$HOME/.config/herdr-app/wt"
+WT_ON_OPEN="$H/on-open"
+WT_ON_REMOVE="$H/on-remove"
+WT_COMMANDS="$HOME/.config/wt/commands:$H"
+WT_AGENT=claude
+```
+
+Last, run `wt init` in each project's main checkout to set up its databases and server. It sees `WT_ON_OPEN` already set and leaves the Herdr part alone.
+
+To upgrade wt, run `npm update -g @gavinomelia/wt`. Upgrades never touch your Herdr scripts or `~/.config/wt`.
