@@ -55,10 +55,6 @@ if [ "$env_style" = dotenv ]; then
   }
   dev_lines="DATABASE_NAME=${DB_PREFIX}_${slug}"
   [ -z "${WT_APP:-}" ] || dev_lines+=$'\n'"ADDITIONAL_HOST=.${WT_APP}.localhost"
-  # An app that builds its links from one setting names it in WT_URL_VAR, to get the worktree's URL
-  if [ -n "${WT_URL_VAR:-}" ] && [ -n "${WT_APP:-}" ] && url=$(portless get "$WT_APP" 2>/dev/null); then
-    dev_lines+=$'\n'"${WT_URL_VAR}=${url}"
-  fi
   [ -z "${WT_AUTO_LOGIN_EMAIL:-}" ] || dev_lines+=$'\n'"WT_AUTO_LOGIN_EMAIL=${WT_AUTO_LOGIN_EMAIL}"
   [ -z "${WT_AUTO_LOGIN_MODEL:-}" ] || dev_lines+=$'\n'"WT_AUTO_LOGIN_MODEL=${WT_AUTO_LOGIN_MODEL}"
   sync_env .env ''

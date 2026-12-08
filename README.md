@@ -34,9 +34,9 @@ The keys run `wt` in the focused terminal's folder, so they act on the project t
 
 How an app gets its own databases and URL per branch is project setup, not Herdr. `wt/rails-postgres/` holds my copy of wt's [rails-postgres](https://github.com/gavinomelia/wt/tree/main/examples/rails-postgres) example, with per-project settings in `~/.config/wt/projects/<repo>.env`. It differs from the example in these ways:
 
-- For an app on dotenv, `wt setup` copies the main checkout's `.env`, `.env.local`, `.env.development.local`, and `.env.test.local` into the worktree on every run, then adds the worktree's database names. Lines a worktree adds below its `# wt: this worktree` marker are kept. An app that builds its links from one setting names it in `WT_URL_VAR`, and setup sets it to the worktree's portless URL. Apps that load a `.env_overrides.rb` still get one. Set `WT_ENV_STYLE=dotenv` or `overrides` in the project settings to choose.
+- For an app on dotenv, `wt setup` copies the main checkout's `.env`, `.env.local`, `.env.development.local`, and `.env.test.local` into the worktree on every run, then adds the worktree's database names. Lines a worktree adds below its `# wt: this worktree` marker are kept. Apps that load a `.env_overrides.rb` still get one. Set `WT_ENV_STYLE=dotenv` or `overrides` in the project settings to choose.
 - `clone_files` ignores the exit code macOS `cp -n` returns when it skips an existing file.
-- `wt serve` runs the project's own Procfile (`WT_PROCFILE`, default `Procfile.dev`). With `WT_APP` set, a `web:` line not already under portless becomes `portless run --name $WT_APP $WT_WEB` (`WT_WEB` defaults to `bin/rails server`).
+- There's no shared `serve` script. Each app serves itself behind portless with its own `bin/portless`, so a project sets `WT_SERVE='exec bin/portless'`.
 - The auto-login initializer signs in the Devise model named in `WT_AUTO_LOGIN_MODEL`, so it names no app's model.
 
 Everything about one app lives in its `~/.config/wt/projects/<repo>.env`, not in these scripts.
